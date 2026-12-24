@@ -115,6 +115,14 @@ function merge(list){const m=new Map(C.map(x=>[x.t,x]));list.filter(good).forEac
  const a=[...m.values()].sort((p,q)=>p.t-q.t),out=[],S=step();
  for(const x of a){let p=out[out.length-1];if(p&&x.t-p.t>S*500)out.length=0;else while(p&&x.t-p.t>S){p={t:p.t+S,o:p.c,h:p.c,l:p.c,c:p.c};out.push(p)}out.push(x)}
  C=out.slice(-3000)}
+/* the stream only sends a few past candles, so load the full history separately */
+const REST={'BTC/GBP':'XBTGBP','ETH/GBP':'ETHGBP','SOL/GBP':'SOLGBP','XRP/GBP':'XRPGBP'};
+async function history(g,n=0){try{
+ const r=await fetch(`https://api.kraken.com/0/public/OHLC?pair=${REST[$('pair').value]}&interval=${$('mins').value}`),j=await r.json();
+ if(j.error&&j.error.length)throw 0;const rows=Object.entries(j.result).find(([k])=>k!=='last')[1].map(a=>({t:a[0]*1000,o:+a[1],h:+a[2],l:+a[3],c:+a[4]}));
+ if(g!==gen||sim)return;const have=new Set(C.map(x=>x.t)),forming=rows.pop();
+ if(C.length<WARM+10)lastKey=null;merge(have.has(forming.t)?rows:[...rows,forming]);draw()
+}catch{if(g===gen&&!sim&&n<5)setTimeout(()=>history(g,n+1),5000)}}
 function connect(){clearTimeout(retry);const g=gen;let s;
  const again=()=>{if(g===gen&&ws===s){ws=null;retry=setTimeout(connect,sim?30000:4000)}};
  try{s=ws=new WebSocket('wss://ws.kraken.com/v2')}catch{ws=s=null;retry=setTimeout(connect,30000);startSim();return}
@@ -123,7 +131,7 @@ function connect(){clearTimeout(retry);const g=gen;let s;
  s.onmessage=e=>{if(g!==gen||ws!==s)return;lastMsg=Date.now();let m;try{m=JSON.parse(e.data)}catch{return}
   if(m.channel!=='ohlc'||!Array.isArray(m.data))return;
   if(sim){stopSim();C=[]}
-  if(!gotSnap)lastKey=null;gotSnap=true;merge(m.data.filter(d=>d.symbol===$('pair').value).map(parse));draw()};
+  if(!gotSnap)lastKey=null;gotSnap=true;merge(m.data.filter(d=>d.symbol===$('pair').value).map(parse));if(m.type==='snapshot')history(g);draw()};
  s.onclose=again;s.onerror=()=>{try{s.close()}catch{}again();if(!gotSnap)startSim()}}
 function reset(){gen++;try{ws&&ws.close()}catch{}ws=null;stopSim();C=[];gotSnap=false;lastKey=null;const g=gen;connect();setTimeout(()=>{if(g===gen&&!gotSnap)startSim()},8000);draw()}
 /* simulated random walk, used only when Kraken can't be reached */
@@ -141,7 +149,7 @@ function draw(){
  const age=Date.now()-lastMsg,stale=!sim&&(!gotSnap||!ws||age>20000);
  $('warn').hidden=!sim;$('feed').textContent=sim?'Simulated':stale?(gotSnap?'Reconnecting…':'Connecting…'):'Live from Kraken';
  const b=closed(),r=$('rule').value,cost=num('cost',.45,0,5)/100,mult=num('stop',2,.5,10);
- if(b.length<WARM+10){$('sig').className='';$('word').textContent='Wait';$('price').textContent=C.length?gbp(C[C.length-1].c):'–';$('why').textContent=gotSnap?`Only ${b.length} candles so far. The rules need ${WARM+10}.`:'Loading candles.';$('next').textContent='';$('chart').innerHTML=$('stats').innerHTML=$('bars').innerHTML=$('log').innerHTML='';$('window').textContent='';$('verdict').textContent='Would it have made money?';return}
+ if(b.length<WARM+10){$('sig').className='';$('word').textContent='Wait';$('price').textContent=C.length?gbp(C[C.length-1].c):'–';$('why').textContent=gotSnap?'Live. Loading past prices so the rules can start.':'Loading candles.';$('next').textContent='';$('chart').innerHTML=$('stats').innerHTML=$('bars').innerHTML=$('log').innerHTML='';$('window').textContent='';$('verdict').textContent='Would it have made money?';return}
  const T=run(b,r,cost,mult),now=C[C.length-1],form=now!==b[b.length-1]?now:null,S=step();let sigs=T.sig,hold=T.holding;
  if(hold&&form&&form.l<=T.stop){hold=false;sigs=[...sigs,{t:form.t,s:'sell',p:T.stop,w:'Price hit the stop.'}]}
  const last=sigs[sigs.length-1],fresh=last&&last.t>=b[b.length-1].t;
