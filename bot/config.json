@@ -1,0 +1,10 @@
+{
+  "mode": "paper",
+  "pair": "BTC/GBP",
+  "rule": "trend",
+  "pot": 100,
+  "lossCutoffPercent": 20,
+  "stopMultiple": 2,
+  "feePercent": 0.09,
+  "slippagePercent": 0.05
+}

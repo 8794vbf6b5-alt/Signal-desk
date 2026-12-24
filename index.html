@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en-GB"><head><meta charset="utf-8">
 <title>Signal desk</title>
-<meta name="claude:search" content="A day trading signal app for crypto in pounds. It streams candles from Kraken, shows rule-based buy and sell signals on a candlestick chart, and tests each rule on recent prices after costs. Falls back to simulated prices when offline. Also known as a trading signals dashboard or technical indicator screener.">
+<meta name="claude:search" content="A day trading signal app for crypto in pounds. It streams candles from Kraken, shows rule-based buy and sell signals on a candlestick chart, and tests each rule on recent prices after costs. Also shows results from an hourly paper trading bot. Falls back to simulated prices when offline. Also known as a trading signals dashboard or technical indicator screener.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap">
 <style>
@@ -41,6 +41,9 @@ header{display:flex;justify-content:space-between;align-items:center;gap:12px;pa
 <svg id="chart" role="img" aria-label="Candlestick chart with buy and sell signals"></svg>
 <button id="alert" aria-pressed="false">Turn on sound alerts</button>
 
+<section id="bot"><h2 id="bt">Signal bot</h2><p id="bs">Loading the bot's results…</p><div class="stats" id="bn"></div><ul class="log" id="bl"></ul>
+<p class="soft">Paper trading with pretend money. The bot checks about once an hour, even when this page is closed, and can't place real orders.</p></section>
+
 <style>
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:16px;margin:16px 0}
 .stats b{display:block;font:500 28px/1.2 "Space Grotesk",sans-serif}
@@ -55,13 +58,13 @@ header{display:flex;justify-content:space-between;align-items:center;gap:12px;pa
 <p class="soft">This is a short stretch of history. A rule that wins here can easily lose next week, and picking whichever rule scored best makes that more likely.</p></section>
 
 <style>.set{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
-#log{list-style:none;margin:0;padding:0}#log li{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
-#log b.buy{color:var(--buy)}#log b.sell{color:var(--sell)}</style>
+.log{list-style:none;margin:0;padding:0}.log li{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.log b.buy{color:var(--buy)}.log b.sell{color:var(--sell)}</style>
 <section><h2>Settings</h2><div class="set">
 <label>Cost per side, fee plus slippage (%)<input id="cost" type="number" inputmode="decimal" min="0" max="5" step="0.05" value="0.45"></label>
 <label>Stop distance (× average candle range)<input id="stop" type="number" inputmode="decimal" min="0.5" max="10" step="0.5" value="2"></label>
 </div><p class="soft" style="margin-top:8px">The cost is an assumption. Replace it with what your own platform charges.</p></section>
-<section><h2>Recent signals</h2><ul id="log"></ul></section>
+<section><h2>Recent signals</h2><ul class="log" id="log"></ul></section>
 <section><h2>How the signals work</h2>
 <p><b>Trend.</b> Buy when the 9-candle average crosses above the 21 and price is above the 50. Sell when the 9 crosses back below the 21.</p>
 <p><b>Dip.</b> Buy when RSI (14) climbs back above 30 after being oversold. Sell when it reaches 60.</p>
@@ -175,6 +178,16 @@ $('alert').onclick=()=>{if(sound){sound.close();sound=null}else{try{sound=new(wi
 ['pair','mins'].forEach(i=>$(i).onchange=()=>{save();reset()});
 ['rule','cost','stop'].forEach(i=>$(i).oninput=()=>{save();lastKey=null;draw()});
 setInterval(()=>{if(sim)return;if(ws&&Date.now()-lastMsg>20000){const s=ws;ws=null;try{s.close()}catch{}connect()}draw()},1000);
+/* results of the hourly paper bot, written to the repo by GitHub Actions */
+async function bot(){try{
+ const r=await fetch('https://raw.githubusercontent.com/8794vbf6b5-alt/Signal-desk/main/bot/state.json?t='+Math.floor(Date.now()/6e4),{cache:'no-store'});if(!r.ok)throw 0;
+ const s=await r.json(),done=s.trades.filter(x=>x.side==='sell'),d=s.value-s.holdValue,p2=v=>'£'+Number(v).toFixed(2),old=Date.now()-Date.parse(s.checked)>4*36e5;
+ $('bt').textContent=`Signal bot: ${p2(s.value)} from ${p2(s.pot)}`;
+ $('bs').textContent=(old?'The bot has missed its recent checks. ':'')+(s.halted?'Stopped: it reached the loss cut-off.':s.units?`Holding ${s.pair}, bought at ${gbp(s.entry)} with a stop at ${gbp(s.stop)}.`:`In cash, waiting for the ${NAMES[s.rule]} rule to buy ${s.pair}.`)+` Last check ${dhm(Date.parse(s.checked))}.`;
+ $('bn').replaceChildren(...[[p2(s.holdValue),'if you had just held'],[(d<0?'−':'+')+p2(Math.abs(d)),'bot against holding'],[done.length+' of 50','finished trades'],[done.length?Math.round(100*done.filter(x=>x.result>0).length/done.length)+'%':'–','of trades won']].map(x=>{const e=document.createElement('div'),b=document.createElement('b');b.textContent=x[0];e.append(b,x[1]);return e}));
+ $('bl').replaceChildren(...s.trades.slice(-6).reverse().map(x=>{const li=document.createElement('li'),b=document.createElement('b'),m=document.createElement('span'),t=document.createElement('span');b.className=x.side==='buy'?'buy':'sell';b.textContent=x.side==='buy'?'Buy':'Sell';m.textContent=gbp(x.price)+(x.result!=null?` (${pct(x.result)})`:'')+' '+x.why;t.className='soft';t.textContent=dhm(Date.parse(x.time));li.append(b,m,t);return li}))
+}catch{$('bs').textContent="Couldn't load the bot's results. It may not have run yet."}}
+bot();setInterval(bot,3e5);
 const wide=new ResizeObserver(()=>draw());wide.observe(document.body);
 
 reset();
