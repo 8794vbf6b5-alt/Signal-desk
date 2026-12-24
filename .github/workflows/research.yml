@@ -1,0 +1,20 @@
+name: Candle length test
+on:
+  push:
+    branches: [research]
+    paths: ['research/test.mjs', '.github/workflows/research.yml']
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: node --max-old-space-size=6000 research/test.mjs go
+      - run: |
+          git config user.name signal-bot
+          git config user.email signal-bot@users.noreply.github.com
+          git add research/results.json
+          git commit -m "Candle length results"
+          git push
