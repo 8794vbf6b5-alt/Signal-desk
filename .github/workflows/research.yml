@@ -1,20 +1,21 @@
-name: Candle length test
+name: Forex test
 on:
   push:
     branches: [research]
-    paths: ['research/test.mjs', '.github/workflows/research.yml']
+    paths: ['research/fx.*', '.github/workflows/research.yml']
 permissions:
   contents: write
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - run: node --max-old-space-size=6000 research/test.mjs go
+      - run: python3 research/fx.py
+      - run: node --max-old-space-size=6000 research/fx.mjs
       - run: |
           git config user.name signal-bot
           git config user.email signal-bot@users.noreply.github.com
-          git add research/results.json
-          git commit -m "Candle length results"
+          git add research/fx-results.json
+          git commit -m "Forex results"
           git push
